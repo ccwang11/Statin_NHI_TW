@@ -26,7 +26,7 @@ from .medications import (
 )
 from .models import PatientData, RuleOutcome, format_roc_date, parse_clinical_date
 from .parser import parse_note
-from .rules import _estimate_egfr_epi_2021, evaluate_all
+from .rules import ATHEROSCLEROTIC_DISEASE_FIELDS, CORONARY_DISEASE_FIELDS, _estimate_egfr_epi_2021, evaluate_all
 
 
 ctk.set_appearance_mode("light")
@@ -323,7 +323,7 @@ class App(ctk.CTkFrame):
             scroll,
             row_index,
             "極高風險 / 非常高風險",
-            "先從這一區判斷；若已符合極高風險，後面區塊原則上可不必再填。",
+            "缺血性中風／TIA 需合併動脈硬化疾病史。若病歷另有明確記載，可手動勾選疾病史。",
             risk_section_key="extreme_very_high",
         )
         self.section_frames["extreme_very_high"] = extreme_frame
@@ -339,7 +339,7 @@ class App(ctk.CTkFrame):
                 [("peripheral_arterial_disease", "周邊動脈疾病"), ("carotid_stenosis", "頸動脈狹窄")],
                 [("peripheral_stenosis_ge_50", "周邊動脈狹窄 >= 50%"), ("carotid_stenosis_ge_50", "頸動脈狹窄 >= 50%")],
                 [("coronary_stenosis_ge_50", "冠狀動脈狹窄 >= 50%"), ("ischemic_stroke_tia", "缺血性中風 / TIA")],
-                [("diabetes", "糖尿病")],
+                [("atherosclerotic_disease_history", "動脈硬化疾病史"), ("diabetes", "糖尿病")],
             ],
         )
 
@@ -689,16 +689,9 @@ class App(ctk.CTkFrame):
         for field_name in (
             "sex",
             "age",
-            "recent_mi_within_1y",
-            "recurrent_mi",
-            "multivessel_coronary_disease",
-            "ascvd_history",
-            "acute_coronary_syndrome",
-            "coronary_revascularization",
-            "coronary_stenosis_ge_50",
-            "carotid_stenosis_ge_50",
+            *ATHEROSCLEROTIC_DISEASE_FIELDS,
             "ischemic_stroke_tia",
-            "peripheral_arterial_disease",
+            "atherosclerotic_disease_history",
             "diabetes",
             "ckd_persistent_3m",
             "ldl_c",
@@ -790,15 +783,7 @@ class App(ctk.CTkFrame):
     def _current_priority_level(self) -> str:
         coronary_condition = any(
             bool(self.field_vars[name].get())
-            for name in (
-                "ascvd_history",
-                "recent_mi_within_1y",
-                "recurrent_mi",
-                "multivessel_coronary_disease",
-                "acute_coronary_syndrome",
-                "coronary_revascularization",
-                "coronary_stenosis_ge_50",
-            )
+            for name in CORONARY_DISEASE_FIELDS
         )
         if any(bool(self.field_vars[name].get()) for name in ("recent_mi_within_1y", "recurrent_mi", "multivessel_coronary_disease")):
             return "extreme"
@@ -806,10 +791,8 @@ class App(ctk.CTkFrame):
             return "extreme"
         if coronary_condition and any(bool(self.field_vars[name].get()) for name in ("peripheral_arterial_disease", "carotid_stenosis")):
             return "extreme"
-        if bool(self.field_vars["ischemic_stroke_tia"].get()) and (
-            coronary_condition
-            or bool(self.field_vars["peripheral_arterial_disease"].get())
-            or bool(self.field_vars["carotid_stenosis"].get())
+        if bool(self.field_vars["ischemic_stroke_tia"].get()) and bool(
+            self.field_vars["atherosclerotic_disease_history"].get()
         ):
             return "very_high"
         if any(
@@ -889,10 +872,18 @@ class App(ctk.CTkFrame):
         self._sync_auto_derived_checkbox("ascvd_history", derived_cad)
         self._sync_auto_derived_checkbox("carotid_stenosis", bool(self.field_vars["carotid_stenosis_ge_50"].get()))
 
+        derived_atherosclerosis = any(
+            bool(self.field_vars[name].get()) for name in ATHEROSCLEROTIC_DISEASE_FIELDS
+        )
+        self._sync_auto_derived_checkbox("atherosclerotic_disease_history", derived_atherosclerosis)
+
         # Risk priority controls which section is open, not whether supplementary
         # lipid data can be entered.  TC/HDL-C remain available for non-HDL-C.
         for section_key in self.risk_section_keys:
             self._set_section_state(self.section_frames[section_key], True)
+        self.field_widgets["atherosclerotic_disease_history"].configure(
+            state="disabled" if derived_atherosclerosis else "normal"
+        )
 
         level = self._current_priority_level()
         if level == "extreme":
@@ -1471,6 +1462,7 @@ class App(ctk.CTkFrame):
             "peripheral_stenosis_ge_50",
             "carotid_stenosis_ge_50",
             "ischemic_stroke_tia",
+            "atherosclerotic_disease_history",
             "diabetes",
             "ckd_persistent_3m",
             "on_dialysis",

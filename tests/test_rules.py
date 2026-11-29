@@ -55,6 +55,21 @@ class RulesTests(unittest.TestCase):
         outcome = evaluate_new_eligibility(patient)
         self.assertIn("新制非常高風險", outcome.summary)
 
+    def test_stroke_with_documented_atherosclerotic_history_is_very_high_risk(self) -> None:
+        patient = PatientData(ldl_c=80, ischemic_stroke_tia=True, atherosclerotic_disease_history=True)
+        outcome = evaluate_new_eligibility(patient)
+        self.assertIn("新制非常高風險", outcome.summary)
+
+    def test_atherosclerotic_history_alone_does_not_establish_very_high_risk(self) -> None:
+        patient = PatientData(ldl_c=80, atherosclerotic_disease_history=True)
+        outcome = evaluate_new_eligibility(patient)
+        self.assertNotIn("新制非常高風險", outcome.summary)
+
+    def test_stroke_with_diabetes_does_not_establish_very_high_risk(self) -> None:
+        patient = PatientData(ldl_c=80, ischemic_stroke_tia=True, diabetes=True)
+        outcome = evaluate_new_eligibility(patient)
+        self.assertIn("新制高風險", outcome.summary)
+
     def test_new_ckd_from_creatinine_path_can_be_eligible(self) -> None:
         patient = PatientData(
             sex="female",

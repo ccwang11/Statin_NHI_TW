@@ -93,6 +93,8 @@ class PatientData:
     uacr_date_2: str = ""
     uacr_value_2: Optional[float] = None
 
+    atherosclerotic_disease_history: bool = False
+
     def normalized_sex(self) -> str:
         value = self.sex.strip().lower()
         aliases = {

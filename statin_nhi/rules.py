@@ -96,18 +96,26 @@ def _has_low_hdl(patient: PatientData) -> tuple[bool, list[str], list[str], list
     return False, [], ["低 HDL-C 需要明確性別。"], ["性別"]
 
 
+CORONARY_DISEASE_FIELDS = (
+    "ascvd_history",
+    "acute_coronary_syndrome",
+    "coronary_revascularization",
+    "recent_mi_within_1y",
+    "recurrent_mi",
+    "multivessel_coronary_disease",
+    "coronary_stenosis_ge_50",
+)
+ATHEROSCLEROTIC_DISEASE_FIELDS = (
+    *CORONARY_DISEASE_FIELDS,
+    "peripheral_arterial_disease",
+    "carotid_stenosis",
+    "carotid_stenosis_ge_50",
+    "peripheral_stenosis_ge_50",
+)
+
+
 def _has_coronary_disease(patient: PatientData) -> bool:
-    return any(
-        [
-            patient.ascvd_history,
-            patient.acute_coronary_syndrome,
-            patient.coronary_revascularization,
-            patient.recent_mi_within_1y,
-            patient.recurrent_mi,
-            patient.multivessel_coronary_disease,
-            patient.coronary_stenosis_ge_50,
-        ]
-    )
+    return any(getattr(patient, field) for field in CORONARY_DISEASE_FIELDS)
 
 
 def _estimate_egfr_epi_2021(creatinine: float, age: float, sex: str) -> float | None:
@@ -365,10 +373,12 @@ def _resolve_new_risk_category(patient: PatientData) -> tuple[str, list[str], li
     if patient.coronary_revascularization:
         very_high_matches.append("接受過 PCI / CABG")
     if patient.ischemic_stroke_tia:
-        if coronary_disease or pad_disease or carotid_disease:
+        if patient.atherosclerotic_disease_history or any(
+            getattr(patient, field) for field in ATHEROSCLEROTIC_DISEASE_FIELDS
+        ):
             very_high_matches.append("缺血性中風／短暫性腦缺血發作合併動脈硬化相關疾病或病史")
         else:
-            notes.append("缺血性中風／TIA 需合併 CAD、周邊動脈疾病或頸動脈狹窄，才列為非常高風險。")
+            notes.append("缺血性中風／TIA 需合併已確認的動脈硬化相關疾病或病史，才符合此項非常高風險條件。")
     if pad_disease:
         very_high_matches.append("周邊動脈疾病曾接受血管再通術、有肢體缺血相關症狀或截肢")
     if patient.coronary_stenosis_ge_50:
